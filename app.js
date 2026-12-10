@@ -648,7 +648,7 @@ function renderDetail() {
       <h3 id="what-happened">What happened</h3>
       <div class="finding-callout">
         <strong>${item.variance} ${String(item.variance).includes("%") ? "change" : "signal"}</strong>
-        <span>${item.detail}. Detected ${item.detected}.</span>
+        <span>${item.detail.replace(/\.+$/, "")}. Detected ${item.detected}.</span>
       </div>
       ${signalTrend}
       <div class="metric-row"><span>Priority</span><strong>${item.priority}</strong></div>
