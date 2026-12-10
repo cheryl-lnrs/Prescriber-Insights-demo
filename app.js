@@ -1,3 +1,70 @@
+const varianceClassifications = [
+  {
+    group: "Prescribing Patterns",
+    label: "Unusual Drug Category Activity",
+    description: "The prescriber's recent medication categories differ significantly from their historical prescribing patterns."
+  },
+  {
+    group: "Controlled Substance Activity",
+    label: "Increased Controlled Substance Activity",
+    description: "Controlled substance prescribing has increased compared with the prescriber's previous activity."
+  },
+  {
+    group: "Geographic Activity",
+    label: "Out-of-State Prescription Activity",
+    description: "An unusual proportion of prescriptions were filled outside the prescriber's primary practice state."
+  },
+  {
+    group: "Geographic Activity",
+    label: "Distant Pharmacy Activity",
+    description: "Prescriptions are being filled more than 200 miles from the prescriber's primary practice location."
+  },
+  {
+    group: "Pharmacy Utilization",
+    label: "Change in Pharmacy Utilization",
+    description: "The distribution of prescriptions across pharmacy chains has changed."
+  },
+  {
+    group: "Provider Credentials & History",
+    label: "Provider Status Concern",
+    description: "The provider's recorded status may require additional verification."
+  },
+  {
+    group: "Provider Credentials & History",
+    label: "Prior Sanction Identified",
+    description: "A historical sanction was identified in the provider's record."
+  },
+  {
+    group: "Practice & Claims Activity",
+    label: "Unusual Diagnosis Patterns",
+    description: "Recent diagnosis categories differ from the prescriber's historical activity."
+  },
+  {
+    group: "Practice & Claims Activity",
+    label: "Change in Procedure Mix",
+    description: "The distribution of medical procedures has changed from the prescriber's established pattern."
+  }
+];
+
+const classificationByObservationId = {
+  "OBS-1048": "Unusual Drug Category Activity",
+  "OBS-1048-PEER": "Increased Controlled Substance Activity",
+  "OBS-1042": "Increased Controlled Substance Activity",
+  "OBS-1042-VOLUME": "Distant Pharmacy Activity",
+  "OBS-1036": "Unusual Diagnosis Patterns",
+  "OBS-1036-PEER": "Change in Procedure Mix",
+  "OBS-1029": "Prior Sanction Identified",
+  "OBS-1023": "Out-of-State Prescription Activity",
+  "OBS-1018": "Provider Status Concern",
+  "OBS-1018-VOLUME": "Change in Pharmacy Utilization",
+  "OBS-1012": "Unusual Drug Category Activity",
+  "OBS-1007": "Increased Controlled Substance Activity",
+  "OBS-1001": "Distant Pharmacy Activity",
+  "OBS-0994": "Out-of-State Prescription Activity",
+  "OBS-0988": "Change in Pharmacy Utilization",
+  "OBS-0982": "Change in Procedure Mix"
+};
+
 const observations = [
   {
     id: "OBS-1048",
@@ -353,6 +420,16 @@ const observations = [
   }
 ];
 
+observations.forEach((observation) => {
+  const classification = varianceClassifications.find((item) => item.label === classificationByObservationId[observation.id]);
+  if (!classification) {
+    throw new Error(`Missing variance classification for ${observation.id}`);
+  }
+  observation.type = classification.label;
+  observation.group = classification.group;
+  observation.classificationDescription = classification.description;
+});
+
 const state = {
   selectedId: "OBS-1048",
   viewMode: "prescriber",
@@ -365,7 +442,9 @@ const state = {
   assignedToMe: false,
   completedToday: 8,
   toastTimer: null,
-  previousFocus: null
+  previousFocus: null,
+  variancePreviousFocus: null,
+  varianceSheetTimer: null
 };
 
 const queueRows = document.querySelector("#queue-rows");
@@ -544,7 +623,7 @@ function renderDetail() {
     <section class="detail-section" aria-labelledby="what-happened">
       <h3 id="what-happened">What happened</h3>
       <div class="finding-callout">
-        <strong>${item.variance} above ${item.type === "Peer variance" ? "peer median" : "90-day baseline"}</strong>
+        <strong>${item.variance} variance detected</strong>
         <span>${item.detail}. Detected ${item.detected}.</span>
       </div>
       ${chartMarkup(item.trend)}
@@ -553,8 +632,8 @@ function renderDetail() {
     </section>
     <section class="detail-section" aria-labelledby="why-flagged">
       <h3 id="why-flagged">Why it was flagged</h3>
-      <p>${item.evidence}</p>
-      <div class="metric-row"><span>Comparison</span><strong>${item.type === "Peer variance" ? "Matched peers" : "90-day baseline"}</strong></div>
+      <p>${item.classificationDescription}</p>
+      <div class="metric-row"><span>Classification</span><strong>${item.group}</strong></div>
       <div class="metric-row"><span>Time period</span><strong>December 8, 2026</strong></div>
       <p class="comparison-note">${item.comparison}</p>
     </section>
@@ -578,38 +657,54 @@ function renderDetail() {
 }
 
 function renderVarianceCategories() {
-  const categories = [...new Set(observations.map((item) => item.type))];
-  document.querySelector("#variance-categories").innerHTML = categories.map((type) => {
-    const categoryItems = observations.filter((item) => item.type === type);
-    const providerCount = new Set(categoryItems.map((item) => item.npi)).size;
-    const openProviderCount = new Set(categoryItems.filter((item) => item.status !== "Resolved").map((item) => item.npi)).size;
-    const description = type === "Volume variance"
-      ? "Compared with the prescriber’s historical pattern"
-      : "Compared with an appropriate peer group";
+  const groups = [...new Set(varianceClassifications.map((item) => item.group))];
+  document.querySelector("#variance-categories").innerHTML = groups.map((group) => {
+    const classifications = varianceClassifications.filter((item) => item.group === group);
     return `
-      <button class="variance-category-card ${state.selectedVarianceType === type ? "is-selected" : ""}" type="button" data-variance-category="${type}" aria-pressed="${state.selectedVarianceType === type}">
-        <span class="variance-category-title">${type}</span>
-        <strong class="variance-category-count">${providerCount}</strong>
-        <span class="variance-category-label">${providerCount === 1 ? "prescriber" : "prescribers"}</span>
-        <span class="variance-category-description">${description}</span>
-        <span class="variance-category-open">${openProviderCount} with open observations</span>
-      </button>
+      <section class="variance-group-card" aria-labelledby="variance-group-${groups.indexOf(group)}">
+        <h3 id="variance-group-${groups.indexOf(group)}">${group}</h3>
+        <div class="variance-classification-list">
+          ${classifications.map((classification) => {
+            const categoryItems = observations.filter((item) => item.type === classification.label);
+            const providerCount = new Set(categoryItems.map((item) => item.npi)).size;
+            const openProviderCount = new Set(categoryItems.filter((item) => item.status !== "Resolved").map((item) => item.npi)).size;
+            return `
+              <button class="variance-classification ${state.selectedVarianceType === classification.label ? "is-selected" : ""}" type="button" data-variance-category="${classification.label}" aria-pressed="${state.selectedVarianceType === classification.label}">
+                <span class="variance-classification-copy">
+                  <strong>${classification.label}</strong>
+                  <small>${classification.description}</small>
+                </span>
+                <span class="variance-classification-count" aria-label="${providerCount} prescribers">
+                  <strong>${providerCount}</strong><small>${providerCount === 1 ? "prescriber" : "prescribers"}</small>
+                </span>
+              </button>
+            `;
+          }).join("")}
+        </div>
+      </section>
     `;
   }).join("");
 }
 
 function renderVarianceView() {
   const workArea = document.querySelector("#variance-work-area");
+  const sideSheet = document.querySelector("#variance-side-sheet");
+  const backdrop = document.querySelector("#variance-sheet-backdrop");
   if (!state.selectedVarianceType) {
     workArea.hidden = true;
+    sideSheet.hidden = true;
+    backdrop.hidden = true;
     return;
   }
 
   const categoryItems = observations.filter((item) => item.type === state.selectedVarianceType);
   const openCategoryItems = categoryItems.filter((item) => item.status !== "Resolved");
   const providers = [...new Map(openCategoryItems.map((item) => [item.npi, item])).values()];
-  const selectedProvider = providers.find((item) => item.npi === state.varianceProviderId) || providers[0];
-  state.varianceProviderId = selectedProvider?.npi || null;
+  const selectedProvider = providers.find((item) => item.npi === state.varianceProviderId);
+  if (!selectedProvider) {
+    state.varianceProviderId = null;
+    state.selectedId = null;
+  }
 
   document.querySelector("#variance-queue-title").textContent = state.selectedVarianceType;
   document.querySelector("#variance-queue-description").textContent = "Prescribers with this variance";
@@ -628,13 +723,65 @@ function renderVarianceView() {
 
   if (selectedProvider) {
     const selectedCategoryObservation = openCategoryItems.find((item) => item.npi === selectedProvider.npi);
-    if (!relatedObservationsContainSelection(selectedProvider.npi)) {
-      state.selectedId = selectedCategoryObservation.id;
-    }
+    if (!relatedObservationsContainSelection(selectedProvider.npi)) state.selectedId = selectedCategoryObservation.id;
+    varianceDetailPanel.hidden = false;
+    document.querySelector("#variance-side-sheet").hidden = false;
+    document.querySelector("#variance-sheet-backdrop").hidden = false;
+    openVarianceSheet();
   } else {
-    state.selectedId = null;
+    varianceDetailPanel.hidden = true;
+    document.querySelector("#variance-side-sheet").classList.remove("is-open");
+    document.querySelector("#variance-side-sheet").hidden = true;
+    document.querySelector("#variance-sheet-backdrop").hidden = true;
   }
   renderDetail();
+}
+
+function openVarianceSheet() {
+  const sideSheet = document.querySelector("#variance-side-sheet");
+  const backdrop = document.querySelector("#variance-sheet-backdrop");
+  if (sideSheet.classList.contains("is-open")) return;
+
+  window.clearTimeout(state.varianceSheetTimer);
+  sideSheet.hidden = false;
+  backdrop.hidden = false;
+  sideSheet.setAttribute("aria-modal", "true");
+  window.requestAnimationFrame(() => {
+    sideSheet.classList.add("is-open");
+    backdrop.classList.add("is-open");
+    document.querySelector(".variance-sheet-close").focus();
+  });
+}
+
+function closeVarianceSheet(restoreFocus = true) {
+  const sideSheet = document.querySelector("#variance-side-sheet");
+  const backdrop = document.querySelector("#variance-sheet-backdrop");
+  window.clearTimeout(state.varianceSheetTimer);
+  state.varianceProviderId = null;
+  state.selectedId = null;
+
+  if (!restoreFocus) {
+    sideSheet.classList.remove("is-open");
+    backdrop.classList.remove("is-open");
+    sideSheet.hidden = true;
+    backdrop.hidden = true;
+    varianceDetailPanel.hidden = true;
+    return;
+  }
+
+  sideSheet.setAttribute("aria-modal", "false");
+  sideSheet.classList.remove("is-open");
+  backdrop.classList.remove("is-open");
+  varianceRows.querySelectorAll(".is-selected").forEach((row) => row.classList.remove("is-selected"));
+  varianceRows.querySelectorAll('[aria-selected="true"]').forEach((row) => row.setAttribute("aria-selected", "false"));
+  state.varianceSheetTimer = window.setTimeout(() => {
+    sideSheet.hidden = true;
+    backdrop.hidden = true;
+    varianceDetailPanel.hidden = true;
+    if (state.variancePreviousFocus instanceof HTMLElement) {
+      state.variancePreviousFocus.focus();
+    }
+  }, 240);
 }
 
 function relatedObservationsContainSelection(providerId) {
@@ -643,6 +790,7 @@ function relatedObservationsContainSelection(providerId) {
 }
 
 function setView(view) {
+  if (state.viewMode !== view) closeVarianceSheet(false);
   state.viewMode = view;
   const isVariance = view === "variance";
   document.querySelector("#prescriber-view").hidden = isVariance;
@@ -811,6 +959,7 @@ document.addEventListener("click", (event) => {
 
   const providerRow = event.target.closest("[data-variance-provider-id]");
   if (providerRow) {
+    state.variancePreviousFocus = document.activeElement;
     state.varianceProviderId = providerRow.dataset.varianceProviderId;
     const categoryObservation = observations.find((item) => item.npi === state.varianceProviderId && item.type === state.selectedVarianceType && item.status !== "Resolved");
     if (categoryObservation) state.selectedId = categoryObservation.id;
@@ -865,10 +1014,11 @@ document.addEventListener("click", (event) => {
   if (action === "clear-filters") clearFilters();
   if (action === "clear-variance") {
     state.selectedVarianceType = null;
-    state.varianceProviderId = null;
+    closeVarianceSheet(false);
     renderVarianceCategories();
     renderVarianceView();
   }
+  if (action === "close-variance-sheet") closeVarianceSheet();
   if (action === "previous-page" && state.page > 0) {
     state.page -= 1;
     state.selectedId = getVisibleItems()[state.page * 8]?.id || null;
@@ -891,6 +1041,7 @@ document.addEventListener("keydown", (event) => {
   const providerRow = event.target.closest?.("[data-variance-provider-id]");
   if (providerRow && (event.key === "Enter" || event.key === " ")) {
     event.preventDefault();
+    state.variancePreviousFocus = document.activeElement;
     state.varianceProviderId = providerRow.dataset.varianceProviderId;
     const categoryObservation = observations.find((item) => item.npi === state.varianceProviderId && item.type === state.selectedVarianceType && item.status !== "Resolved");
     if (categoryObservation) state.selectedId = categoryObservation.id;
@@ -903,7 +1054,23 @@ document.addEventListener("keydown", (event) => {
     setView(target);
     document.querySelector(target === "variance" ? "#variance-tab" : "#prescriber-tab").focus();
   }
-  if (event.key === "Escape" && !modal.hidden) closeDialog();
+  if (event.key === "Escape") {
+    if (!modal.hidden) closeDialog();
+    else if (!document.querySelector("#variance-side-sheet").hidden) closeVarianceSheet();
+  }
+  if (event.key === "Tab" && modal.hidden && !document.querySelector("#variance-side-sheet").hidden) {
+    const sideSheet = document.querySelector("#variance-side-sheet");
+    const focusable = [...sideSheet.querySelectorAll("button:not(:disabled), a[href], select:not(:disabled), textarea:not(:disabled)")];
+    const first = focusable[0];
+    const last = focusable.at(-1);
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
   if (event.key === "Tab" && !modal.hidden) {
     const focusable = [...modal.querySelectorAll("button:not(:disabled), select:not(:disabled), textarea:not(:disabled)")];
     const first = focusable[0];

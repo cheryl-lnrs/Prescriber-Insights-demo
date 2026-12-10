@@ -196,7 +196,7 @@
               </div>
             </div>
             <div class="variance-category-grid" id="variance-categories" aria-label="Variance categories"></div>
-            <section class="variance-work-area" id="variance-work-area" aria-label="Selected variance queue and prescriber details" hidden>
+            <section class="variance-work-area" id="variance-work-area" aria-label="Selected variance queue" hidden>
               <div class="queue-panel variance-queue-panel">
                 <div class="queue-heading">
                   <div>
@@ -227,8 +227,12 @@
                   </div>
                 </div>
               </div>
-              <aside class="detail-panel variance-detail-panel" id="variance-detail-panel" aria-label="Selected prescriber variance details"></aside>
             </section>
+            <div class="side-sheet-backdrop" id="variance-sheet-backdrop" data-action="close-variance-sheet" hidden></div>
+            <aside class="variance-side-sheet" id="variance-side-sheet" role="dialog" aria-modal="true" aria-label="Selected prescriber disposition" hidden>
+              <button class="icon-button variance-sheet-close" type="button" aria-label="Close selected prescriber details" data-action="close-variance-sheet">×</button>
+              <div class="detail-panel variance-detail-panel" id="variance-detail-panel"></div>
+            </aside>
           </section>
 
           <footer class="privacy-note">

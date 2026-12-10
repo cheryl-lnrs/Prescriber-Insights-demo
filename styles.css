@@ -549,68 +549,99 @@ button.summary-card:hover {
   margin-bottom: 20px;
 }
 
-.variance-category-card {
-  display: grid;
-  min-height: 172px;
-  align-content: start;
-  justify-items: start;
-  padding: 18px 20px;
+.variance-group-card {
+  min-width: 0;
   border: 1px solid #e7e7e7;
-  border-top: 3px solid #0052be;
   border-radius: 4px;
   background: #ffffff;
-  cursor: pointer;
-  text-align: left;
-  transition: border-color 100ms ease-in-out, box-shadow 100ms ease-in-out;
+  overflow: hidden;
 }
 
-.variance-category-card:hover,
-.variance-category-card.is-selected {
-  border-color: #0052be;
-  box-shadow: 0 0 0 1px #0052be;
-}
-
-.variance-category-card.is-selected {
-  background: #f7f9fc;
-}
-
-.variance-category-title {
+.variance-group-card h3 {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  padding: 12px 16px;
+  margin: 0;
+  border-bottom: 1px solid #e7e7e7;
   color: #222222;
+  background: #f3f3f3;
   font-size: 15px;
   font-weight: 600;
 }
 
-.variance-category-count {
-  margin-top: 10px;
-  color: #002f6c;
-  font-size: 32px;
-  font-weight: 600;
-  line-height: 1;
+.variance-classification-list {
+  display: grid;
 }
 
-.variance-category-label {
-  margin-top: 2px;
-  color: #434343;
+.variance-classification {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 84px;
+  padding: 12px 16px;
+  border: 0;
+  border-bottom: 1px solid #e7e7e7;
+  background: #ffffff;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 100ms ease-in-out, box-shadow 100ms ease-in-out;
+}
+
+.variance-classification:last-child {
+  border-bottom: 0;
+}
+
+.variance-classification:hover,
+.variance-classification.is-selected {
+  background: #ebf1fa;
+}
+
+.variance-classification.is-selected {
+  box-shadow: inset 3px 0 #0052be;
+}
+
+.variance-classification-copy {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.variance-classification-copy strong {
+  color: #222222;
   font-size: 13px;
   font-weight: 600;
 }
 
-.variance-category-description,
-.variance-category-open {
-  margin-top: 8px;
+.variance-classification-copy small {
   color: #666666;
   font-size: 12px;
+  line-height: 1.4;
 }
 
-.variance-category-open {
-  margin-top: 4px;
+.variance-classification-count {
+  display: grid;
+  flex: 0 0 auto;
+  justify-items: end;
+}
+
+.variance-classification-count strong {
+  color: #002f6c;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.variance-classification-count small {
+  color: #666666;
+  font-size: 11px;
 }
 
 .variance-work-area {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(340px, 388px);
-  align-items: start;
-  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .variance-back-button {
@@ -626,6 +657,51 @@ button.summary-card:hover {
 .variance-table .observation-title {
   max-width: 220px;
   font-size: 11px;
+}
+
+.variance-side-sheet {
+  position: fixed;
+  inset: 0 0 0 auto;
+  z-index: 31;
+  width: min(520px, calc(100vw - 24px));
+  overflow-y: auto;
+  padding-top: 56px;
+  background: #ffffff;
+  box-shadow: -8px 0 32px rgba(0, 0, 0, 0.18);
+  transform: translateX(105%);
+  transition: transform 220ms ease-out;
+}
+
+.variance-side-sheet.is-open {
+  transform: translateX(0);
+}
+
+.side-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: rgba(25, 30, 37, 0.42);
+  opacity: 0;
+  transition: opacity 220ms ease-out;
+}
+
+.side-sheet-backdrop.is-open {
+  opacity: 1;
+}
+
+.variance-sheet-close {
+  position: absolute;
+  top: 12px;
+  right: 16px;
+  z-index: 1;
+  font-size: 22px;
+}
+
+.variance-detail-panel {
+  min-height: 100%;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .related-signals {
@@ -1571,10 +1647,6 @@ button.summary-card:hover {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .variance-work-area {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .detail-panel {
     position: static;
   }
@@ -1621,9 +1693,10 @@ button.summary-card:hover {
     gap: 8px;
   }
 
-  .variance-category-card {
-    min-height: 156px;
-    padding: 14px 16px;
+  .variance-classification {
+    gap: 8px;
+    padding-right: 12px;
+    padding-left: 12px;
   }
 
   .variance-table {
