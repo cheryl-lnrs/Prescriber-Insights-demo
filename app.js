@@ -847,8 +847,9 @@ function renderVarianceCategories() {
           }).join("")}
         </div>
         <div class="variance-group-card-footer">
-          <span class="variance-priority-count">${groupItems.filter((item) => item.priority === "High").length} high priority</span>
-          <span class="variance-new-count">${groupItems.filter((item) => item.status === "New").length} new</span>
+          <span class="variance-priority-count is-high">${groupItems.filter((item) => item.priority === "High").length} high</span>
+          <span class="variance-priority-count is-medium">${groupItems.filter((item) => item.priority === "Medium").length} medium</span>
+          <span class="variance-priority-count is-low">${groupItems.filter((item) => item.priority === "Low").length} low</span>
           <span class="variance-observation-count">${groupItems.length} ${groupItems.length === 1 ? "observation" : "observations"}</span>
         </div>
       </section>
