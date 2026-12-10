@@ -474,6 +474,7 @@ const state = {
   search: "",
   assignedToMe: false,
   completedToday: 8,
+  assignmentOtherOpen: false,
   toastTimer: null,
   previousFocus: null,
   variancePreviousFocus: null,
@@ -920,7 +921,7 @@ function renderVarianceView() {
         <td><span class="observation-title">${item.title}</span><span class="observation-type">${classification?.detail || item.detail}</span></td>
         <td><span class="variance-value">${item.variance}</span></td>
         <td>${otherVarianceCount ? `<span class="other-variance-count">${otherVarianceCount} other</span>` : '<span class="muted-cell">—</span>'}</td>
-        <td><span class="assignment-label">${item.assigned === "Me" ? "Assigned to me" : item.assigned}</span></td>
+        <td><span class="assignment-label">${item.assigned === "Me" ? "Assigned to me" : escapeHtml(item.assigned)}</span></td>
         <td><span class="status-badge ${statusClass(item.status)}">${item.status}</span></td>
       </tr>
     `;
@@ -962,6 +963,17 @@ function renderVarianceSheet(item) {
       </button>
     `;
   }).join("");
+  const assignmentEditor = state.assignmentOtherOpen && state.varianceProviderId === item.npi
+    ? `
+      <form class="variance-assignment-editor" id="variance-assignment-form">
+        <label class="form-field" for="variance-assignee-name">
+          <span>Teammate name</span>
+          <input id="variance-assignee-name" name="assignee" type="text" required maxlength="80" placeholder="Enter a teammate's name">
+        </label>
+        <button class="button button-primary" type="submit">Assign</button>
+      </form>
+    `
+    : "";
 
   varianceDetailPanel.innerHTML = `
     <div class="variance-provider-heading">
@@ -970,14 +982,25 @@ function renderVarianceSheet(item) {
         <h2>${item.name}</h2>
         <p>${item.specialty} <span aria-hidden="true">·</span> ${item.npi}</p>
       </div>
-      <div class="variance-assignee-display"><span>Assigned to</span><strong>${item.assigned}</strong><small>Provider assignment applies to all their variances</small></div>
+      <div class="variance-assignee-display">
+        <div class="variance-assignee-current"><span>Assigned to</span><strong>${item.assigned === "Me" ? "You" : escapeHtml(item.assigned)}</strong></div>
+        <div class="variance-assignment-actions">
+          <button class="button button-secondary" type="button" data-action="assign-to-me" ${item.assigned === "Me" ? "disabled" : ""}>${item.assigned === "Me" ? "Assigned to me" : "Assign to me"}</button>
+          <button class="action-link" type="button" data-action="assign-to-other" aria-expanded="${state.assignmentOtherOpen && state.varianceProviderId === item.npi}">Assign to someone else</button>
+        </div>
+        ${assignmentEditor}
+        <small>Assignment applies to all this provider’s variances.</small>
+      </div>
     </div>
     <section class="variance-sheet-section">
       <div class="variance-sheet-section-heading"><div><h3>Flagged variances</h3><p>${openCount} open ${openCount === 1 ? "observation" : "observations"} for this prescriber</p></div><span class="variance-section-count">${providerItems.length}</span></div>
       <div class="variance-signal-list">${related}</div>
     </section>
     <section class="variance-sheet-section variance-evidence-section">
-      <div class="variance-sheet-section-heading"><div><h3>Review evidence</h3><p>${currentClassification?.group || ""} <span aria-hidden="true">·</span> ${item.detected}</p></div></div>
+      <div class="variance-sheet-section-heading">
+        <div><h3>Review evidence</h3><p>${currentClassification?.group || ""} <span aria-hidden="true">·</span> ${item.detected}</p></div>
+        <a class="action-link variance-research-link" href="#" data-action="research">View prescriber in Research <span aria-hidden="true">↗</span></a>
+      </div>
       <div class="variance-evidence-card">
         <div class="variance-evidence-callout"><span class="eyebrow">What happened</span><strong>${item.evidence}</strong><p>${item.comparison}</p></div>
         <div class="trend-chart">${chart}</div>
@@ -989,7 +1012,6 @@ function renderVarianceSheet(item) {
         <div><span>Provider profile</span><strong>${item.profile}</strong></div>
         <div><span>Prior review</span><strong>${item.history}</strong></div>
       </div>
-      <a class="action-link variance-research-link" href="#" data-action="research">View prescriber in Research <span aria-hidden="true">↗</span></a>
     </section>
     <form class="variance-disposition-form" id="variance-disposition-form" novalidate>
       <div class="variance-sheet-section-heading"><div><h3>Record disposition</h3><p>Applies only to <strong>${item.type}</strong>. Other variances remain independent.</p></div></div>
@@ -1040,6 +1062,7 @@ function closeVarianceSheet(restoreFocus = true) {
   window.clearTimeout(state.varianceSheetTimer);
   state.varianceProviderId = null;
   state.varianceObservationId = null;
+  state.assignmentOtherOpen = false;
   sideSheet.setAttribute("aria-modal", "false");
 
   if (!restoreFocus) {
@@ -1322,6 +1345,7 @@ document.addEventListener("click", (event) => {
     state.variancePreviousFocus = document.activeElement;
     state.varianceProviderId = providerRow.dataset.varianceProviderId;
     state.varianceObservationId = providerRow.dataset.varianceObservationId;
+    state.assignmentOtherOpen = false;
     renderVarianceView();
     renderVarianceCategories();
     return;
@@ -1331,6 +1355,7 @@ document.addEventListener("click", (event) => {
   if (relatedSignal) {
     const item = observations.find((observation) => observation.id === relatedSignal.dataset.selectVarianceObservation);
     if (!item) return;
+    if (item.npi !== state.varianceProviderId) state.assignmentOtherOpen = false;
     state.varianceObservationId = item.id;
     state.varianceProviderId = item.npi;
     renderVarianceView();
@@ -1442,6 +1467,17 @@ document.addEventListener("click", (event) => {
   }
   if (action === "close-variance-sheet") closeVarianceSheet();
   if (action === "skip-variance") skipVarianceObservation();
+  if (action === "assign-to-me") {
+    observations.filter((item) => item.npi === state.varianceProviderId).forEach((item) => { item.assigned = "Me"; });
+    state.assignmentOtherOpen = false;
+    renderVarianceView();
+    showToast("Provider assigned", "All variances for this provider are assigned to you.");
+  }
+  if (action === "assign-to-other") {
+    state.assignmentOtherOpen = !state.assignmentOtherOpen;
+    renderVarianceView();
+    if (state.assignmentOtherOpen) document.querySelector("#variance-assignee-name")?.focus();
+  }
   if (action === "cancel-variance-date") {
     closeDatePicker();
     document.querySelector("#variance-date-trigger").focus();
@@ -1485,6 +1521,7 @@ document.addEventListener("keydown", (event) => {
     state.variancePreviousFocus = document.activeElement;
     state.varianceProviderId = providerRow.dataset.varianceProviderId;
     state.varianceObservationId = providerRow.dataset.varianceObservationId;
+    state.assignmentOtherOpen = false;
     renderVarianceView();
     renderVarianceCategories();
   }
@@ -1565,6 +1602,19 @@ assignedFilter.addEventListener("change", () => {
 dispositionStatus.addEventListener("change", updateFormRequirements);
 form.addEventListener("submit", saveDisposition);
 document.addEventListener("submit", (event) => {
+  if (event.target.id === "variance-assignment-form") {
+    event.preventDefault();
+    const formData = new FormData(event.target);
+    const assignee = String(formData.get("assignee") || "").trim();
+    if (!assignee) {
+      document.querySelector("#variance-assignee-name")?.focus();
+      return;
+    }
+    observations.filter((item) => item.npi === state.varianceProviderId).forEach((item) => { item.assigned = assignee; });
+    state.assignmentOtherOpen = false;
+    renderVarianceView();
+    showToast("Provider assigned", `All variances for this provider are assigned to ${assignee}.`);
+  }
   if (event.target.id === "variance-disposition-form") saveVarianceDisposition(event);
   if (event.target.id === "variance-date-popover") {
     event.preventDefault();
