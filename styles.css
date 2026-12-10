@@ -2109,16 +2109,22 @@ button.summary-card:hover {
 
 .variance-summary-card {
   display: flex;
+  position: relative;
   min-width: 0;
-  min-height: 92px;
+  min-height: 100px;
   align-items: center;
   gap: 16px;
-  padding: 14px 26px;
-  border-right: 1px solid #e0e5e5;
+  padding: 18px 26px;
 }
 
-.variance-summary-card:last-child {
-  border-right: 0;
+.variance-summary-card:not(:last-child)::after {
+  position: absolute;
+  top: 8px;
+  right: 0;
+  bottom: 8px;
+  width: 1px;
+  background: #e0e5e5;
+  content: "";
 }
 
 .variance-summary-icon {
@@ -2163,7 +2169,7 @@ button.summary-card:hover {
 .variance-summary-copy {
   display: grid;
   min-width: 0;
-  gap: 1px;
+  gap: 5px;
 }
 
 .variance-summary-copy > span:first-child {
@@ -2204,8 +2210,8 @@ button.summary-card:hover {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .variance-summary-card:nth-child(2) {
-    border-right: 0;
+  .variance-summary-card:nth-child(2n)::after {
+    display: none;
   }
 
   .variance-summary-card:nth-child(-n + 2) {
@@ -2962,6 +2968,10 @@ button.summary-card:hover {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
     margin-bottom: 22px;
+  }
+
+  .variance-summary-card::after {
+    display: none;
   }
 
   .variance-summary-card {

@@ -820,6 +820,7 @@ function renderVarianceCategories() {
   document.querySelector("#variance-provider-count").textContent = String(activeProviders.size);
   document.querySelector("#variance-overlap-count").textContent = String([...providerSignalCounts.values()].filter((count) => count > 1).length);
   document.querySelector("#variance-completed-count").textContent = String(state.completedToday);
+  document.querySelector("#variance-completed-total").textContent = `of ${observations.length} closed`;
   document.querySelector("#variance-categories").innerHTML = groups.map((group) => {
     const classifications = varianceClassifications.filter((item) => item.group === group);
     const groupItems = activeItems.filter((item) => classifications.some((classification) => classification.label === item.type));
