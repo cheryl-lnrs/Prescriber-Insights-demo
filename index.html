@@ -196,23 +196,42 @@
                     <span class="date-chip-chevron" aria-hidden="true">⌄</span>
                   </button>
                   <form class="variance-date-popover" id="variance-date-popover" role="dialog" aria-label="Change transaction period" hidden>
-                    <label class="form-field" for="variance-date-input">
-                      <span>Transaction date</span>
-                      <input id="variance-date-input" type="date" value="2026-12-09" required>
-                    </label>
-                    <p class="variance-date-help">The sample observations remain illustrative when you change the selected date.</p>
+                    <div class="date-picker-header">
+                      <button class="date-picker-month" type="button" data-action="toggle-date-months" aria-expanded="false">
+                        <span id="date-picker-heading">December 2026</span>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                      </button>
+                      <div class="date-picker-navigation">
+                        <button type="button" aria-label="Previous month" data-action="previous-date-month"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+                        <button type="button" aria-label="Next month" data-action="next-date-month"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+                      </div>
+                    </div>
+                    <div class="date-picker-calendar" id="date-picker-calendar"></div>
+                    <div class="date-picker-months" id="date-picker-months" hidden></div>
                     <div class="variance-date-actions">
                       <button class="button button-tertiary" type="button" data-action="cancel-variance-date">Cancel</button>
-                      <button class="button button-primary" type="submit">Apply date</button>
+                      <button class="button button-primary" type="submit">OK</button>
                     </div>
                   </form>
                 </div>
               </section>
               <section class="variance-summary-grid" aria-label="Variance review summary">
-                <div class="variance-summary-card"><span>Open observations</span><strong id="variance-open-count">14</strong><small>individual variances</small></div>
-                <div class="variance-summary-card"><span>Unique prescribers</span><strong id="variance-provider-count">6</strong><small>across all types</small></div>
-                <div class="variance-summary-card"><span>Multiple variances</span><strong id="variance-overlap-count">6</strong><small>prescribers overlap</small></div>
-                <div class="variance-summary-card"><span>Completed today</span><strong id="variance-completed-count">7</strong><small>observations closed</small></div>
+                <div class="variance-summary-card">
+                  <span class="variance-summary-icon metric-open" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 2 1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8L12 2Z"/><path d="m19 15 .9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15Z"/></svg></span>
+                  <span class="variance-summary-copy"><span>Open observations</span><span class="variance-summary-value"><strong id="variance-open-count">14</strong><small>individual variances</small></span></span>
+                </div>
+                <div class="variance-summary-card">
+                  <span class="variance-summary-icon metric-unique" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3.5 19v-1.2A4.8 4.8 0 0 1 8.3 13h1.4a4.8 4.8 0 0 1 4.8 4.8V19z"/><path d="M16 5.2a3 3 0 0 1 0 5.6M17 13.2a4.8 4.8 0 0 1 3.5 4.6V19h-3"/></svg></span>
+                  <span class="variance-summary-copy"><span>Unique prescribers</span><span class="variance-summary-value"><strong id="variance-provider-count">6</strong><small>across all types</small></span></span>
+                </div>
+                <div class="variance-summary-card">
+                  <span class="variance-summary-icon metric-multiple" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 18 18 5M10 5h8v8"/><path d="M5 6v12h12"/></svg></span>
+                  <span class="variance-summary-copy"><span>Multiple variances</span><span class="variance-summary-value"><strong id="variance-overlap-count">6</strong><small>prescribers overlap</small></span></span>
+                </div>
+                <div class="variance-summary-card">
+                  <span class="variance-summary-icon metric-completed" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></svg></span>
+                  <span class="variance-summary-copy"><span>Completed today</span><span class="variance-summary-value"><strong id="variance-completed-count">7</strong><small>observations closed</small></span></span>
+                </div>
               </section>
               <div class="variance-section-heading">
                 <div>

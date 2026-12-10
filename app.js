@@ -461,7 +461,13 @@ const state = {
   varianceProviderId: null,
   varianceObservationId: null,
   varianceSearch: "",
-  transactionDate: "2026-12-09",
+  transactionStartDate: "2026-12-09",
+  transactionEndDate: "2026-12-09",
+  pendingTransactionStartDate: "2026-12-09",
+  pendingTransactionEndDate: "2026-12-09",
+  calendarMonth: new Date(2026, 11, 1),
+  calendarMode: "days",
+  selectingRangeEnd: false,
   statusFilter: "open",
   priorityFilter: "all",
   page: 0,
@@ -528,18 +534,114 @@ function formatTransactionDate(dateValue) {
   }).format(new Date(year, month - 1, day));
 }
 
+function dateToIso(date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function parseIsoDate(dateValue) {
+  const [year, month, day] = dateValue.split("-").map(Number);
+  return new Date(year, month - 1, day);
+}
+
+function formatTransactionPeriod(startValue, endValue) {
+  if (!endValue || startValue === endValue) return formatTransactionDate(startValue);
+  const start = parseIsoDate(startValue);
+  const end = parseIsoDate(endValue);
+  const sameMonth = start.getFullYear() === end.getFullYear() && start.getMonth() === end.getMonth();
+  const sameYear = start.getFullYear() === end.getFullYear();
+  if (sameMonth) {
+    const month = new Intl.DateTimeFormat("en-US", { month: "long" }).format(end);
+    return `${month} ${start.getDate()}–${end.getDate()}, ${end.getFullYear()}`;
+  }
+  if (sameYear) {
+    const startText = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(start);
+    const endText = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(end);
+    return `${startText} – ${endText}`;
+  }
+  return `${formatTransactionDate(startValue)} – ${formatTransactionDate(endValue)}`;
+}
+
 function renderTransactionDate() {
   const defaultDate = "2026-12-09";
-  document.querySelector("#variance-date-label").textContent = state.transactionDate === defaultDate
+  document.querySelector("#variance-date-label").textContent = state.transactionStartDate === defaultDate && state.transactionEndDate === defaultDate
     ? "Yesterday’s transactions"
-    : `${formatTransactionDate(state.transactionDate)} transactions`;
-  const dateInput = document.querySelector("#variance-date-input");
-  dateInput.value = state.transactionDate;
+    : `${formatTransactionPeriod(state.transactionStartDate, state.transactionEndDate)} transactions`;
   document.querySelectorAll(".metric-row").forEach((row) => {
     if (row.querySelector("span")?.textContent === "Time period") {
-      row.querySelector("strong").textContent = formatTransactionDate(state.transactionDate);
+      row.querySelector("strong").textContent = formatTransactionPeriod(state.transactionStartDate, state.transactionEndDate);
     }
   });
+  const pageDescription = document.querySelector(".page-description");
+  if (pageDescription) {
+    pageDescription.textContent = state.transactionStartDate === defaultDate && state.transactionEndDate === defaultDate
+      ? "Review the highest-priority patterns from yesterday’s transactions."
+      : `Review the highest-priority patterns from ${formatTransactionPeriod(state.transactionStartDate, state.transactionEndDate)}.`;
+  }
+}
+
+function renderDatePicker() {
+  const monthLabel = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric" }).format(state.calendarMonth);
+  document.querySelector("#date-picker-heading").textContent = monthLabel;
+  document.querySelector(".date-picker-month").setAttribute("aria-expanded", String(state.calendarMode === "months"));
+  const calendar = document.querySelector("#date-picker-calendar");
+  const monthPicker = document.querySelector("#date-picker-months");
+  calendar.hidden = state.calendarMode !== "days";
+  monthPicker.hidden = state.calendarMode !== "months";
+
+  if (state.calendarMode === "months") {
+    const year = state.calendarMonth.getFullYear();
+    monthPicker.innerHTML = `
+      <div class="date-picker-year">
+        <button type="button" aria-label="Previous year" data-action="previous-date-year"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+        <strong>${year}</strong>
+        <button type="button" aria-label="Next year" data-action="next-date-year"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+      </div>
+      <div class="date-picker-month-grid">${Array.from({ length: 12 }, (_, month) => `
+        <button type="button" class="${month === state.calendarMonth.getMonth() ? "is-current" : ""}" data-date-month="${month}">${new Intl.DateTimeFormat("en-US", { month: "short" }).format(new Date(year, month, 1))}</button>
+      `).join("")}</div>
+    `;
+    return;
+  }
+
+  const firstDay = new Date(state.calendarMonth.getFullYear(), state.calendarMonth.getMonth(), 1);
+  const gridStart = new Date(firstDay.getFullYear(), firstDay.getMonth(), 1 - firstDay.getDay());
+  const weekdays = ["S", "M", "T", "W", "T", "F", "S"];
+  const cells = Array.from({ length: 42 }, (_, index) => {
+    const date = new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + index);
+    const isoDate = dateToIso(date);
+    const outsideMonth = date.getMonth() !== state.calendarMonth.getMonth();
+    const start = state.pendingTransactionStartDate;
+    const end = state.pendingTransactionEndDate;
+    const isStart = isoDate === start;
+    const isEnd = Boolean(end) && isoDate === end;
+    const inRange = Boolean(end) && isoDate > start && isoDate < end;
+    return `<button type="button" class="date-picker-day ${outsideMonth ? "is-outside" : ""} ${inRange ? "is-in-range" : ""} ${isStart ? "is-range-start" : ""} ${isEnd ? "is-range-end" : ""} ${isStart && isEnd ? "is-range-single" : ""}" data-date-value="${isoDate}" aria-label="${formatTransactionDate(isoDate)}" aria-pressed="${isStart || isEnd}">${date.getDate()}</button>`;
+  });
+  calendar.innerHTML = `
+    <div class="date-picker-weekdays" aria-hidden="true">${weekdays.map((day) => `<span>${day}</span>`).join("")}</div>
+    <div class="date-picker-days">${cells.join("")}</div>
+  `;
+}
+
+function openDatePicker() {
+  const popover = document.querySelector("#variance-date-popover");
+  state.pendingTransactionStartDate = state.transactionStartDate;
+  state.pendingTransactionEndDate = state.transactionEndDate;
+  state.calendarMonth = parseIsoDate(state.transactionStartDate);
+  state.calendarMode = "days";
+  state.selectingRangeEnd = false;
+  renderDatePicker();
+  popover.hidden = false;
+  document.querySelector("#variance-date-trigger").setAttribute("aria-expanded", "true");
+  document.querySelector(".date-picker-day.is-range-start")?.focus();
+}
+
+function closeDatePicker() {
+  document.querySelector("#variance-date-popover").hidden = true;
+  document.querySelector("#variance-date-trigger").setAttribute("aria-expanded", "false");
 }
 
 function renderRows() {
@@ -1269,21 +1371,38 @@ document.addEventListener("click", (event) => {
     return;
   }
 
+  const calendarDay = event.target.closest("[data-date-value]");
+  if (calendarDay) {
+    const selectedDate = calendarDay.dataset.dateValue;
+    if (!state.selectingRangeEnd) {
+      state.pendingTransactionStartDate = selectedDate;
+      state.pendingTransactionEndDate = null;
+      state.selectingRangeEnd = true;
+    } else {
+      if (selectedDate < state.pendingTransactionStartDate) {
+        state.pendingTransactionEndDate = state.pendingTransactionStartDate;
+        state.pendingTransactionStartDate = selectedDate;
+      } else {
+        state.pendingTransactionEndDate = selectedDate;
+      }
+      state.selectingRangeEnd = false;
+    }
+    state.calendarMonth = parseIsoDate(selectedDate);
+    renderDatePicker();
+    return;
+  }
+
+  const selectedMonth = event.target.closest("[data-date-month]");
+  if (selectedMonth) {
+    state.calendarMonth = new Date(state.calendarMonth.getFullYear(), Number(selectedMonth.dataset.dateMonth), 1);
+    state.calendarMode = "days";
+    renderDatePicker();
+    return;
+  }
+
   const action = event.target.closest("[data-action]")?.dataset.action;
   if (!action && event.target.closest("#variance-date-trigger")) {
-    const popover = document.querySelector("#variance-date-popover");
-    const dateInput = document.querySelector("#variance-date-input");
-    popover.hidden = false;
-    document.querySelector("#variance-date-trigger").setAttribute("aria-expanded", "true");
-    dateInput.value = state.transactionDate;
-    dateInput.focus();
-    if (typeof dateInput.showPicker === "function") {
-      try {
-        dateInput.showPicker();
-      } catch {
-        dateInput.focus();
-      }
-    }
+    openDatePicker();
     return;
   }
   if (!action) return;
@@ -1318,9 +1437,22 @@ document.addEventListener("click", (event) => {
   if (action === "close-variance-sheet") closeVarianceSheet();
   if (action === "skip-variance") skipVarianceObservation();
   if (action === "cancel-variance-date") {
-    document.querySelector("#variance-date-popover").hidden = true;
-    document.querySelector("#variance-date-trigger").setAttribute("aria-expanded", "false");
+    closeDatePicker();
     document.querySelector("#variance-date-trigger").focus();
+  }
+  if (action === "toggle-date-months") {
+    state.calendarMode = state.calendarMode === "months" ? "days" : "months";
+    renderDatePicker();
+  }
+  if (action === "previous-date-month" || action === "next-date-month") {
+    const delta = action === "previous-date-month" ? -1 : 1;
+    state.calendarMonth = new Date(state.calendarMonth.getFullYear(), state.calendarMonth.getMonth() + delta, 1);
+    renderDatePicker();
+  }
+  if (action === "previous-date-year" || action === "next-date-year") {
+    const delta = action === "previous-date-year" ? -1 : 1;
+    state.calendarMonth = new Date(state.calendarMonth.getFullYear() + delta, state.calendarMonth.getMonth(), 1);
+    renderDatePicker();
   }
   if (action === "previous-page" && state.page > 0) {
     state.page -= 1;
@@ -1360,8 +1492,7 @@ document.addEventListener("keydown", (event) => {
     if (!modal.hidden) closeDialog();
     else if (!document.querySelector("#variance-side-sheet").hidden) closeVarianceSheet();
     else if (!document.querySelector("#variance-date-popover").hidden) {
-      document.querySelector("#variance-date-popover").hidden = true;
-      document.querySelector("#variance-date-trigger").setAttribute("aria-expanded", "false");
+      closeDatePicker();
       document.querySelector("#variance-date-trigger").focus();
     }
   }
@@ -1431,13 +1562,11 @@ document.addEventListener("submit", (event) => {
   if (event.target.id === "variance-disposition-form") saveVarianceDisposition(event);
   if (event.target.id === "variance-date-popover") {
     event.preventDefault();
-    const dateInput = document.querySelector("#variance-date-input");
-    if (!dateInput.reportValidity()) return;
-    state.transactionDate = dateInput.value;
-    document.querySelector("#variance-date-popover").hidden = true;
-    document.querySelector("#variance-date-trigger").setAttribute("aria-expanded", "false");
+    state.transactionStartDate = state.pendingTransactionStartDate;
+    state.transactionEndDate = state.pendingTransactionEndDate || state.pendingTransactionStartDate;
+    closeDatePicker();
     renderRows();
-    showToast("Transaction period updated", `Showing the sample review for ${formatTransactionDate(state.transactionDate)}.`);
+    showToast("Transaction period updated", `Showing the sample review for ${formatTransactionPeriod(state.transactionStartDate, state.transactionEndDate)}.`);
   }
 });
 document.addEventListener("change", (event) => {
