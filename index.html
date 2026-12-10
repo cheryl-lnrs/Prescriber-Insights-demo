@@ -62,7 +62,7 @@
         <main id="main-content" class="main-content">
           <section class="page-heading" aria-labelledby="page-title">
             <div>
-              <p class="eyebrow">Wednesday, December 9, 2026</p>
+              <p class="eyebrow" id="current-date-label">Wednesday, December 9, 2026</p>
               <h1 id="page-title">Work Queue</h1>
               <p class="page-description">Review the highest-priority patterns from yesterday’s transactions.</p>
             </div>
@@ -189,10 +189,24 @@
                   <h2 id="variance-page-title">Review by variance</h2>
                   <p>Start with the pattern you want to investigate, then work through each matching prescriber.</p>
                 </div>
-                <span class="variance-date-chip">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="16" height="14" rx="1"/><path d="M8 4v4M16 4v4M4 10h16"/></svg>
-                  Yesterday’s transactions
-                </span>
+                <div class="variance-date-control" id="variance-date-control">
+                  <button class="variance-date-chip" id="variance-date-trigger" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="variance-date-popover">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="16" height="14" rx="1"/><path d="M8 4v4M16 4v4M4 10h16"/></svg>
+                    <span id="variance-date-label">Yesterday’s transactions</span>
+                    <span class="date-chip-chevron" aria-hidden="true">⌄</span>
+                  </button>
+                  <form class="variance-date-popover" id="variance-date-popover" role="dialog" aria-label="Change transaction period" hidden>
+                    <label class="form-field" for="variance-date-input">
+                      <span>Transaction date</span>
+                      <input id="variance-date-input" type="date" value="2026-12-09" required>
+                    </label>
+                    <p class="variance-date-help">The sample observations remain illustrative when you change the selected date.</p>
+                    <div class="variance-date-actions">
+                      <button class="button button-tertiary" type="button" data-action="cancel-variance-date">Cancel</button>
+                      <button class="button button-primary" type="submit">Apply date</button>
+                    </div>
+                  </form>
+                </div>
               </section>
               <section class="variance-summary-grid" aria-label="Variance review summary">
                 <div class="variance-summary-card"><span>Open observations</span><strong id="variance-open-count">14</strong><small>individual variances</small></div>

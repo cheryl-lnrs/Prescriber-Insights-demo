@@ -461,6 +461,7 @@ const state = {
   varianceProviderId: null,
   varianceObservationId: null,
   varianceSearch: "",
+  transactionDate: "2026-12-09",
   statusFilter: "open",
   priorityFilter: "all",
   page: 0,
@@ -518,6 +519,29 @@ function statusClass(status) {
   }[status] || "status-new";
 }
 
+function formatTransactionDate(dateValue) {
+  const [year, month, day] = dateValue.split("-").map(Number);
+  return new Intl.DateTimeFormat("en-US", {
+    year: "numeric",
+    month: "long",
+    day: "numeric"
+  }).format(new Date(year, month - 1, day));
+}
+
+function renderTransactionDate() {
+  const defaultDate = "2026-12-09";
+  document.querySelector("#variance-date-label").textContent = state.transactionDate === defaultDate
+    ? "Yesterday’s transactions"
+    : `${formatTransactionDate(state.transactionDate)} transactions`;
+  const dateInput = document.querySelector("#variance-date-input");
+  dateInput.value = state.transactionDate;
+  document.querySelectorAll(".metric-row").forEach((row) => {
+    if (row.querySelector("span")?.textContent === "Time period") {
+      row.querySelector("strong").textContent = formatTransactionDate(state.transactionDate);
+    }
+  });
+}
+
 function renderRows() {
   const items = getVisibleItems();
   const pageCount = Math.max(1, Math.ceil(items.length / 8));
@@ -559,6 +583,7 @@ function renderRows() {
     document.querySelector("#variance-sheet-backdrop").hidden = true;
     renderDetail();
   }
+  renderTransactionDate();
 }
 
 function escapeHtml(value) {
@@ -1171,6 +1196,12 @@ function clearFilters() {
 }
 
 document.addEventListener("click", (event) => {
+  const datePopover = document.querySelector("#variance-date-popover");
+  if (!datePopover.hidden && !event.target.closest("#variance-date-control")) {
+    datePopover.hidden = true;
+    document.querySelector("#variance-date-trigger").setAttribute("aria-expanded", "false");
+  }
+
   const row = event.target.closest("[data-observation-id]");
   if (row) {
     state.selectedId = row.dataset.observationId;
@@ -1239,6 +1270,22 @@ document.addEventListener("click", (event) => {
   }
 
   const action = event.target.closest("[data-action]")?.dataset.action;
+  if (!action && event.target.closest("#variance-date-trigger")) {
+    const popover = document.querySelector("#variance-date-popover");
+    const dateInput = document.querySelector("#variance-date-input");
+    popover.hidden = false;
+    document.querySelector("#variance-date-trigger").setAttribute("aria-expanded", "true");
+    dateInput.value = state.transactionDate;
+    dateInput.focus();
+    if (typeof dateInput.showPicker === "function") {
+      try {
+        dateInput.showPicker();
+      } catch {
+        dateInput.focus();
+      }
+    }
+    return;
+  }
   if (!action) return;
 
   if (action === "record-outcome") openDialog("In research");
@@ -1270,6 +1317,11 @@ document.addEventListener("click", (event) => {
   }
   if (action === "close-variance-sheet") closeVarianceSheet();
   if (action === "skip-variance") skipVarianceObservation();
+  if (action === "cancel-variance-date") {
+    document.querySelector("#variance-date-popover").hidden = true;
+    document.querySelector("#variance-date-trigger").setAttribute("aria-expanded", "false");
+    document.querySelector("#variance-date-trigger").focus();
+  }
   if (action === "previous-page" && state.page > 0) {
     state.page -= 1;
     state.selectedId = getVisibleItems()[state.page * 8]?.id || null;
@@ -1307,6 +1359,11 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
     if (!modal.hidden) closeDialog();
     else if (!document.querySelector("#variance-side-sheet").hidden) closeVarianceSheet();
+    else if (!document.querySelector("#variance-date-popover").hidden) {
+      document.querySelector("#variance-date-popover").hidden = true;
+      document.querySelector("#variance-date-trigger").setAttribute("aria-expanded", "false");
+      document.querySelector("#variance-date-trigger").focus();
+    }
   }
   if (event.key === "Tab" && modal.hidden && !document.querySelector("#variance-side-sheet").hidden) {
     const sideSheet = document.querySelector("#variance-side-sheet");
@@ -1372,6 +1429,16 @@ dispositionStatus.addEventListener("change", updateFormRequirements);
 form.addEventListener("submit", saveDisposition);
 document.addEventListener("submit", (event) => {
   if (event.target.id === "variance-disposition-form") saveVarianceDisposition(event);
+  if (event.target.id === "variance-date-popover") {
+    event.preventDefault();
+    const dateInput = document.querySelector("#variance-date-input");
+    if (!dateInput.reportValidity()) return;
+    state.transactionDate = dateInput.value;
+    document.querySelector("#variance-date-popover").hidden = true;
+    document.querySelector("#variance-date-trigger").setAttribute("aria-expanded", "false");
+    renderRows();
+    showToast("Transaction period updated", `Showing the sample review for ${formatTransactionDate(state.transactionDate)}.`);
+  }
 });
 document.addEventListener("change", (event) => {
   if (event.target.id === "sheet-disposition-status") {
