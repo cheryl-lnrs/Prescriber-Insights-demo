@@ -76,7 +76,7 @@
 
           <div class="view-tabs" role="tablist" aria-label="Daily review views">
             <button class="view-tab is-active" id="prescriber-tab" type="button" role="tab" aria-selected="true" aria-controls="prescriber-view" data-view="prescriber">By prescriber</button>
-            <button class="view-tab" id="variance-tab" type="button" role="tab" aria-selected="false" aria-controls="variance-view" data-view="variance" tabindex="-1">By variance</button>
+            <button class="view-tab" id="variance-tab" type="button" role="tab" aria-selected="false" aria-controls="variance-view" data-view="variance" tabindex="-1">Variance review <span class="tab-alt-badge">Alt</span></button>
           </div>
 
           <section id="prescriber-view" role="tabpanel" aria-labelledby="prescriber-tab">
@@ -189,33 +189,72 @@
           </section>
 
           <section id="variance-view" role="tabpanel" aria-labelledby="variance-tab" hidden>
-            <div class="variance-intro">
-              <div>
-                <h2>Review by variance</h2>
-                <p>Choose a signal type to see its prescribers. Counts are unique within each type, so a prescriber may appear in multiple categories.</p>
-              </div>
-            </div>
-            <div class="variance-category-grid" id="variance-categories" aria-label="Variance categories"></div>
-            <section class="variance-work-area" id="variance-work-area" aria-label="Selected variance queue" hidden>
-              <div class="queue-panel variance-queue-panel">
-                <div class="queue-heading">
-                  <div>
-                    <h2 id="variance-queue-title">Variance queue</h2>
-                    <p id="variance-queue-description">Prescribers with this variance</p>
-                  </div>
-                  <button class="button button-tertiary variance-back-button" type="button" data-action="clear-variance">All variance types</button>
+            <div class="variance-overview" id="variance-overview">
+              <section class="variance-page-heading" aria-labelledby="variance-page-title">
+                <div>
+                  <p class="eyebrow">Alternate workflow</p>
+                  <h2 id="variance-page-title">Review by variance</h2>
+                  <p>Start with the pattern you want to investigate, then work through each matching prescriber.</p>
                 </div>
-                <div class="queue-caption">
-                  <span id="variance-results-count"></span>
-                  <span class="sort-caption">Open observations</span>
+                <span class="variance-date-chip">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="16" height="14" rx="1"/><path d="M8 4v4M16 4v4M4 10h16"/></svg>
+                  Yesterday’s transactions
+                </span>
+              </section>
+              <section class="variance-summary-grid" aria-label="Variance review summary">
+                <div class="variance-summary-card"><span>Open observations</span><strong id="variance-open-count">14</strong><small>individual variances</small></div>
+                <div class="variance-summary-card"><span>Unique prescribers</span><strong id="variance-provider-count">6</strong><small>across all types</small></div>
+                <div class="variance-summary-card"><span>Multiple variances</span><strong id="variance-overlap-count">6</strong><small>prescribers overlap</small></div>
+                <div class="variance-summary-card"><span>Completed today</span><strong id="variance-completed-count">7</strong><small>observations closed</small></div>
+              </section>
+              <div class="variance-section-heading">
+                <div>
+                  <h3>Choose a variance type</h3>
+                  <p>Counts represent unique prescribers within each category.</p>
+                </div>
+                <span class="variance-overlap-note"><span aria-hidden="true">ⓘ</span> Counts overlap when a prescriber has multiple variances</span>
+              </div>
+              <div class="variance-category-grid" id="variance-categories" aria-label="Variance classifications"></div>
+            </div>
+
+            <section class="variance-group-detail" id="variance-group-detail" hidden>
+              <button class="variance-breadcrumb" type="button" data-action="clear-variance">‹ <span>All variance types</span></button>
+              <div class="variance-group-heading">
+                <div class="variance-group-icon" aria-hidden="true"><span>✧</span></div>
+                <div>
+                  <h2 id="variance-group-title"></h2>
+                  <p id="variance-group-description"></p>
+                  <div class="variance-group-chips" id="variance-group-chips" aria-label="Variance labels in this classification"></div>
+                </div>
+                <label class="variance-search-field">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg>
+                  <span class="visually-hidden">Search this variance queue</span>
+                  <input id="variance-search" type="search" placeholder="Search this queue">
+                </label>
+              </div>
+              <div class="variance-assignment-note">
+                <span aria-hidden="true">ⓘ</span>
+                <span>A prescriber may appear in more than one variance queue. Assignment applies to the provider and locks all their variances to one analyst; dispositions remain independent by observation.</span>
+              </div>
+              <section class="variance-queue-card" aria-labelledby="variance-queue-title">
+                <div class="variance-queue-heading">
+                  <div>
+                    <h3 id="variance-queue-title">Prescribers in this variance</h3>
+                    <p>Ordered by priority and magnitude</p>
+                  </div>
+                  <span class="variance-group-total" id="variance-results-count"></span>
                 </div>
                 <div class="table-scroll">
                   <table class="queue-table variance-table">
                     <thead>
                       <tr>
-                        <th scope="col">Prescriber</th>
-                        <th scope="col">Variance</th>
                         <th scope="col">Priority</th>
+                        <th scope="col">Prescriber</th>
+                        <th scope="col">Variance label</th>
+                        <th scope="col">Why it was flagged</th>
+                        <th scope="col">Magnitude</th>
+                        <th scope="col">Other variances</th>
+                        <th scope="col">Assignment</th>
                         <th scope="col">Status</th>
                       </tr>
                     </thead>
@@ -223,15 +262,15 @@
                   </table>
                   <div class="empty-state" id="variance-empty-state" hidden>
                     <strong>No open observations in this category</strong>
-                    <span>All prescribers in this variance category have been resolved.</span>
+                    <span>Try another classification or search.</span>
                   </div>
                 </div>
-              </div>
+              </section>
             </section>
             <div class="side-sheet-backdrop" id="variance-sheet-backdrop" data-action="close-variance-sheet" hidden></div>
-            <aside class="variance-side-sheet" id="variance-side-sheet" role="dialog" aria-modal="true" aria-label="Selected prescriber disposition" hidden>
+            <aside class="variance-side-sheet" id="variance-side-sheet" role="dialog" aria-modal="false" aria-label="Selected prescriber disposition" hidden>
               <button class="icon-button variance-sheet-close" type="button" aria-label="Close selected prescriber details" data-action="close-variance-sheet">×</button>
-              <div class="detail-panel variance-detail-panel" id="variance-detail-panel"></div>
+              <div class="variance-sheet-content" id="variance-detail-panel"></div>
             </aside>
           </section>
 

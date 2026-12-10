@@ -456,8 +456,11 @@ observations.forEach((observation) => {
 const state = {
   selectedId: "OBS-1048",
   viewMode: "prescriber",
+  selectedVarianceGroup: null,
   selectedVarianceType: null,
   varianceProviderId: null,
+  varianceObservationId: null,
+  varianceSearch: "",
   statusFilter: "open",
   priorityFilter: "all",
   page: 0,
@@ -552,6 +555,8 @@ function renderRows() {
   if (state.viewMode === "variance") {
     renderVarianceView();
   } else {
+    document.querySelector("#variance-side-sheet").hidden = true;
+    document.querySelector("#variance-sheet-backdrop").hidden = true;
     renderDetail();
   }
 }
@@ -680,89 +685,210 @@ function renderDetail() {
 
 function renderVarianceCategories() {
   const groups = [...new Set(varianceClassifications.map((item) => item.group))];
+  const activeItems = openItems();
+  const activeProviders = new Set(activeItems.map((item) => item.npi));
+  const providerSignalCounts = new Map();
+  activeItems.forEach((item) => providerSignalCounts.set(item.npi, (providerSignalCounts.get(item.npi) || 0) + 1));
+  document.querySelector("#variance-open-count").textContent = String(activeItems.length);
+  document.querySelector("#variance-provider-count").textContent = String(activeProviders.size);
+  document.querySelector("#variance-overlap-count").textContent = String([...providerSignalCounts.values()].filter((count) => count > 1).length);
+  document.querySelector("#variance-completed-count").textContent = String(state.completedToday);
   document.querySelector("#variance-categories").innerHTML = groups.map((group) => {
     const classifications = varianceClassifications.filter((item) => item.group === group);
+    const groupItems = activeItems.filter((item) => classifications.some((classification) => classification.label === item.type));
+    const groupProviders = new Set(groupItems.map((item) => item.npi)).size;
+    const groupIndex = groups.indexOf(group);
     return `
-      <section class="variance-group-card" aria-labelledby="variance-group-${groups.indexOf(group)}">
-        <h3 id="variance-group-${groups.indexOf(group)}">${group}</h3>
+      <section class="variance-group-card variance-color-${groupIndex}" aria-labelledby="variance-group-${groupIndex}">
+        <button class="variance-group-card-heading" id="variance-group-${groupIndex}" type="button" data-variance-group="${group}">
+          <span class="variance-card-icon" aria-hidden="true">${["⌁", "✧", "⌖", "▤", "♧", "⌘"][groupIndex]}</span>
+          <span class="variance-group-card-title"><strong>${group}</strong><small>${classifications.length} variance ${classifications.length === 1 ? "type" : "types"}</small></span>
+          <span class="variance-group-card-count"><strong>${groupProviders}</strong><small>prescribers</small></span>
+          <span class="variance-card-arrow" aria-hidden="true">›</span>
+        </button>
         <div class="variance-classification-list">
           ${classifications.map((classification) => {
-            const categoryItems = observations.filter((item) => item.type === classification.label);
+            const categoryItems = activeItems.filter((item) => item.type === classification.label);
             const providerCount = new Set(categoryItems.map((item) => item.npi)).size;
-            const openProviderCount = new Set(categoryItems.filter((item) => item.status !== "Resolved").map((item) => item.npi)).size;
             return `
               <button class="variance-classification ${state.selectedVarianceType === classification.label ? "is-selected" : ""}" type="button" data-variance-category="${classification.label}" aria-pressed="${state.selectedVarianceType === classification.label}">
-                <span class="variance-classification-copy">
-                  <strong>${classification.label}</strong>
-                  <small>${classification.description}</small>
-                </span>
-                <span class="variance-classification-count" aria-label="${providerCount} prescribers">
-                  <strong>${providerCount}</strong><small>${providerCount === 1 ? "prescriber" : "prescribers"}</small>
-                </span>
+                <span>${classification.label}</span>
+                <span class="variance-classification-count">${providerCount}</span>
               </button>
             `;
           }).join("")}
         </div>
+        <div class="variance-group-card-footer"><span>${groupItems.length} open ${groupItems.length === 1 ? "observation" : "observations"}</span><span>${groupProviders} unique prescribers</span></div>
       </section>
     `;
   }).join("");
 }
 
+function getVarianceQueueItems() {
+  const groupTypes = varianceClassifications
+    .filter((classification) => classification.group === state.selectedVarianceGroup)
+    .map((classification) => classification.label);
+  const search = state.varianceSearch.toLowerCase();
+  return openItems()
+    .filter((item) => groupTypes.includes(item.type))
+    .filter((item) => !state.selectedVarianceType || item.type === state.selectedVarianceType)
+    .filter((item) => !search || `${item.name} ${item.npi} ${item.type} ${item.title} ${item.evidence} ${item.variance}`.toLowerCase().includes(search))
+    .sort((a, b) => {
+      const priorityOrder = { High: 0, Medium: 1, Low: 2 };
+      const magnitude = (item) => Number(item.variance.replace(/[^0-9.-]/g, "")) || 0;
+      return priorityOrder[a.priority] - priorityOrder[b.priority] || magnitude(b) - magnitude(a) || a.name.localeCompare(b.name);
+    });
+}
+
 function renderVarianceView() {
-  const workArea = document.querySelector("#variance-work-area");
+  const overview = document.querySelector("#variance-overview");
+  const groupDetail = document.querySelector("#variance-group-detail");
   const sideSheet = document.querySelector("#variance-side-sheet");
   const backdrop = document.querySelector("#variance-sheet-backdrop");
-  if (!state.selectedVarianceType) {
-    workArea.hidden = true;
+  if (!state.selectedVarianceGroup) {
+    overview.hidden = false;
+    groupDetail.hidden = true;
     sideSheet.hidden = true;
     backdrop.hidden = true;
     return;
   }
 
-  const categoryItems = observations.filter((item) => item.type === state.selectedVarianceType);
-  const openCategoryItems = categoryItems.filter((item) => item.status !== "Resolved");
-  const providers = [...new Map(openCategoryItems.map((item) => [item.npi, item])).values()];
-  const selectedProvider = providers.find((item) => item.npi === state.varianceProviderId);
-  if (!selectedProvider) {
+  overview.hidden = true;
+  groupDetail.hidden = false;
+  const groupClassifications = varianceClassifications.filter((item) => item.group === state.selectedVarianceGroup);
+  const groupIndex = [...new Set(varianceClassifications.map((item) => item.group))].indexOf(state.selectedVarianceGroup);
+  const groupOpenItems = openItems().filter((item) => groupClassifications.some((classification) => classification.label === item.type));
+  document.querySelector("#variance-group-title").textContent = state.selectedVarianceGroup;
+  document.querySelector("#variance-group-description").textContent = `Review ${groupClassifications.length} variance ${groupClassifications.length === 1 ? "type" : "types"} and disposition each observation independently.`;
+  const groupIcon = document.querySelector(".variance-group-icon");
+  groupIcon.className = `variance-group-icon variance-color-${groupIndex}`;
+  groupIcon.textContent = ["⌁", "✧", "⌖", "▤", "♧", "⌘"][groupIndex];
+  document.querySelector("#variance-group-chips").innerHTML = `
+    <button class="variance-filter-chip ${state.selectedVarianceType ? "" : "is-selected"}" type="button" data-clear-variance-type aria-pressed="${!state.selectedVarianceType}">All types <span>${new Set(groupOpenItems.map((item) => item.npi)).size}</span></button>
+    ${groupClassifications.map((classification) => {
+      const count = new Set(groupOpenItems.filter((item) => item.type === classification.label).map((item) => item.npi)).size;
+      return `<button class="variance-filter-chip ${state.selectedVarianceType === classification.label ? "is-selected" : ""}" type="button" data-variance-category="${classification.label}" aria-pressed="${state.selectedVarianceType === classification.label}">${classification.label} <span>${count}</span></button>`;
+    }).join("")}
+  `;
+
+  const queueItems = getVarianceQueueItems();
+  document.querySelector("#variance-queue-title").textContent = state.selectedVarianceType || "Prescribers in this variance";
+  document.querySelector("#variance-results-count").textContent = `${queueItems.length} ${queueItems.length === 1 ? "observation" : "observations"}`;
+  document.querySelector("#variance-empty-state").hidden = queueItems.length > 0;
+  document.querySelector(".variance-table").hidden = queueItems.length === 0;
+  varianceRows.innerHTML = queueItems.map((item) => {
+    const otherVarianceCount = openItems().filter((other) => other.npi === item.npi && other.id !== item.id).length;
+    const classification = varianceClassifications.find((entry) => entry.label === item.type);
+    return `
+      <tr class="${item.id === state.varianceObservationId ? "is-selected" : ""}" data-variance-provider-id="${item.npi}" data-variance-observation-id="${item.id}" tabindex="0" aria-selected="${item.id === state.varianceObservationId}">
+        <td><span class="priority-badge priority-${item.priority.toLowerCase()}">${item.priority}</span></td>
+        <td><span class="prescriber-name">${item.name}</span><span class="prescriber-npi">${item.npi}</span></td>
+        <td><span class="variance-label-tag">${item.type}</span></td>
+        <td><span class="observation-title">${item.title}</span><span class="observation-type">${classification?.detail || item.detail}</span></td>
+        <td><span class="variance-value">${item.variance}</span></td>
+        <td>${otherVarianceCount ? `<span class="other-variance-count">${otherVarianceCount} other</span>` : '<span class="muted-cell">—</span>'}</td>
+        <td><span class="assignment-label">${item.assigned === "Me" ? "Assigned to me" : item.assigned}</span></td>
+        <td><span class="status-badge ${statusClass(item.status)}">${item.status}</span></td>
+      </tr>
+    `;
+  }).join("");
+
+  if (state.varianceObservationId) {
+    const selected = observations.find((item) => item.id === state.varianceObservationId && item.npi === state.varianceProviderId);
+    if (selected) {
+      renderVarianceSheet(selected);
+      sideSheet.hidden = false;
+      backdrop.hidden = false;
+      openVarianceSheet();
+      return;
+    }
+    state.varianceObservationId = null;
     state.varianceProviderId = null;
-    state.selectedId = null;
   }
+  sideSheet.classList.remove("is-open");
+  sideSheet.setAttribute("aria-modal", "false");
+  sideSheet.hidden = true;
+  backdrop.classList.remove("is-open");
+  backdrop.hidden = true;
+}
 
-  document.querySelector("#variance-queue-title").textContent = state.selectedVarianceType;
-  document.querySelector("#variance-queue-description").textContent = "Prescribers with this variance";
-  document.querySelector("#variance-results-count").textContent = `${providers.length} ${providers.length === 1 ? "prescriber" : "prescribers"} · ${openCategoryItems.length} open ${openCategoryItems.length === 1 ? "observation" : "observations"}`;
-  document.querySelector("#variance-empty-state").hidden = providers.length > 0;
-  document.querySelector(".variance-table").hidden = providers.length === 0;
-  varianceRows.innerHTML = providers.map((item) => `
-    <tr class="${item.npi === state.varianceProviderId ? "is-selected" : ""}" data-variance-provider-id="${item.npi}" tabindex="0" aria-selected="${item.npi === state.varianceProviderId}">
-      <td><span class="prescriber-name">${item.name}</span><span class="prescriber-npi">${item.npi}</span></td>
-      <td><span class="variance-value">${item.variance}</span><span class="observation-title">${item.title}</span></td>
-      <td><span class="priority-badge priority-${item.priority.toLowerCase()}">${item.priority}</span></td>
-      <td><span class="status-badge ${statusClass(item.status)}">${item.status}</span></td>
-    </tr>
-  `).join("");
-  workArea.hidden = false;
+function renderVarianceSheet(item) {
+  const providerItems = observations.filter((entry) => entry.npi === item.npi);
+  const openCount = providerItems.filter((entry) => entry.status !== "Resolved").length;
+  const currentClassification = varianceClassifications.find((entry) => entry.label === item.type);
+  const chart = chartMarkup(item.trend);
+  const queueItems = getVarianceQueueItems();
+  const queueIndex = queueItems.findIndex((entry) => entry.id === item.id);
+  const related = providerItems.map((entry) => {
+    const classification = varianceClassifications.find((candidate) => candidate.label === entry.type);
+    return `
+      <button class="variance-signal-card ${entry.id === item.id ? "is-selected" : ""}" type="button" data-select-variance-observation="${entry.id}" aria-pressed="${entry.id === item.id}">
+        <span class="variance-signal-card-top"><strong>${entry.type}</strong><span class="status-badge ${statusClass(entry.status)}">${entry.status}</span></span>
+        <span class="variance-signal-title">${entry.title}</span>
+        <span class="variance-signal-meta">${entry.variance} <span aria-hidden="true">·</span> ${classification?.detail || entry.detail}</span>
+      </button>
+    `;
+  }).join("");
 
-  if (selectedProvider) {
-    const selectedCategoryObservation = openCategoryItems.find((item) => item.npi === selectedProvider.npi);
-    if (!relatedObservationsContainSelection(selectedProvider.npi)) state.selectedId = selectedCategoryObservation.id;
-    varianceDetailPanel.hidden = false;
-    document.querySelector("#variance-side-sheet").hidden = false;
-    document.querySelector("#variance-sheet-backdrop").hidden = false;
-    openVarianceSheet();
-  } else {
-    varianceDetailPanel.hidden = true;
-    document.querySelector("#variance-side-sheet").classList.remove("is-open");
-    document.querySelector("#variance-side-sheet").hidden = true;
-    document.querySelector("#variance-sheet-backdrop").hidden = true;
-  }
-  renderDetail();
+  varianceDetailPanel.innerHTML = `
+    <div class="variance-provider-heading">
+      <div class="variance-provider-title">
+        <span class="eyebrow">${item.id} <span class="status-badge ${statusClass(item.status)}">${item.status}</span></span>
+        <h2>${item.name}</h2>
+        <p>${item.specialty} <span aria-hidden="true">·</span> ${item.npi}</p>
+      </div>
+      <div class="variance-assignee-display"><span>Assigned to</span><strong>${item.assigned}</strong><small>Provider assignment applies to all their variances</small></div>
+    </div>
+    <section class="variance-sheet-section">
+      <div class="variance-sheet-section-heading"><div><h3>Flagged variances</h3><p>${openCount} open ${openCount === 1 ? "observation" : "observations"} for this prescriber</p></div><span class="variance-section-count">${providerItems.length}</span></div>
+      <div class="variance-signal-list">${related}</div>
+    </section>
+    <section class="variance-sheet-section variance-evidence-section">
+      <div class="variance-sheet-section-heading"><div><h3>Review evidence</h3><p>${currentClassification?.group || ""} <span aria-hidden="true">·</span> ${item.detected}</p></div></div>
+      <div class="variance-evidence-card">
+        <div class="variance-evidence-callout"><span class="eyebrow">What happened</span><strong>${item.evidence}</strong><p>${item.comparison}</p></div>
+        <div class="trend-chart">${chart}</div>
+        <div class="trend-legend"><span>Historical activity</span><strong>${item.variance}</strong></div>
+      </div>
+      <div class="variance-profile-grid">
+        <div><span>Specialty</span><strong>${item.specialty}</strong></div>
+        <div><span>Practice footprint</span><strong>${item.states}</strong></div>
+        <div><span>Provider profile</span><strong>${item.profile}</strong></div>
+        <div><span>Prior review</span><strong>${item.history}</strong></div>
+      </div>
+      <a class="action-link variance-research-link" href="#" data-action="research">View prescriber in Research <span aria-hidden="true">↗</span></a>
+    </section>
+    <form class="variance-disposition-form" id="variance-disposition-form" novalidate>
+      <div class="variance-sheet-section-heading"><div><h3>Record disposition</h3><p>Applies only to <strong>${item.type}</strong>. Other variances remain independent.</p></div></div>
+      <div class="variance-disposition-fields">
+        <label class="form-field"><span>Status</span><select id="sheet-disposition-status" name="status">
+          ${["New", "In research", "Escalated", "Resolved"].map((status) => `<option ${status === item.status ? "selected" : ""}>${status}</option>`).join("")}
+        </select></label>
+        <label class="form-field"><span>Reason / outcome <span class="field-optional">(required to resolve)</span></span><select id="sheet-disposition-reason" name="reason">
+          <option value="">Select a reason</option>
+          ${["Confirmed concern", "False positive", "Expected activity", "Insufficient information", "Duplicate observation", "Other"].map((reason) => `<option ${reason === item.reason ? "selected" : ""}>${reason}</option>`).join("")}
+        </select></label>
+        <label class="form-field"><span>Notes <span class="field-optional" id="sheet-notes-requirement">Optional</span></span><textarea id="sheet-disposition-notes" name="notes" rows="3" placeholder="Add context for this disposition">${escapeHtml(item.notes || "")}</textarea><small class="field-help">Notes stay internal to your organization.</small></label>
+        <p class="form-error" id="sheet-form-error" role="alert" hidden></p>
+      </div>
+      <div class="variance-internal-note"><span aria-hidden="true">ⓘ</span><span>This disposition is recorded for your organization only. It does not update the Research dashboard or determine another pharmacy’s decision.</span></div>
+      <footer class="variance-sheet-footer">
+        <button class="button button-tertiary" type="button" data-action="close-variance-sheet">Back to queue</button>
+        <span class="variance-step-count">${queueIndex >= 0 ? queueIndex + 1 : 1} of ${queueItems.length || 1}</span>
+        <button class="button button-secondary" type="button" data-action="skip-variance">Skip</button>
+        <button class="button button-primary" type="submit">Save &amp; review next variance</button>
+      </footer>
+    </form>
+  `;
 }
 
 function openVarianceSheet() {
   const sideSheet = document.querySelector("#variance-side-sheet");
   const backdrop = document.querySelector("#variance-sheet-backdrop");
-  if (sideSheet.classList.contains("is-open")) return;
+  if (sideSheet.classList.contains("is-open")) {
+    sideSheet.setAttribute("aria-modal", "true");
+    return;
+  }
 
   window.clearTimeout(state.varianceSheetTimer);
   sideSheet.hidden = false;
@@ -780,14 +906,14 @@ function closeVarianceSheet(restoreFocus = true) {
   const backdrop = document.querySelector("#variance-sheet-backdrop");
   window.clearTimeout(state.varianceSheetTimer);
   state.varianceProviderId = null;
-  state.selectedId = null;
+  state.varianceObservationId = null;
+  sideSheet.setAttribute("aria-modal", "false");
 
   if (!restoreFocus) {
     sideSheet.classList.remove("is-open");
     backdrop.classList.remove("is-open");
     sideSheet.hidden = true;
     backdrop.hidden = true;
-    varianceDetailPanel.hidden = true;
     return;
   }
 
@@ -799,16 +925,10 @@ function closeVarianceSheet(restoreFocus = true) {
   state.varianceSheetTimer = window.setTimeout(() => {
     sideSheet.hidden = true;
     backdrop.hidden = true;
-    varianceDetailPanel.hidden = true;
     if (state.variancePreviousFocus instanceof HTMLElement) {
       state.variancePreviousFocus.focus();
     }
   }, 240);
-}
-
-function relatedObservationsContainSelection(providerId) {
-  const selected = observations.find((item) => item.id === state.selectedId);
-  return selected?.npi === providerId;
 }
 
 function setView(view) {
@@ -958,6 +1078,86 @@ function saveDisposition(event) {
   showToast("Disposition saved", "Recorded in this prototype workspace only.");
 }
 
+function saveVarianceDisposition(event) {
+  event.preventDefault();
+  const item = observations.find((observation) => observation.id === state.varianceObservationId);
+  if (!item) return;
+
+  const status = document.querySelector("#sheet-disposition-status").value;
+  const reason = document.querySelector("#sheet-disposition-reason").value;
+  const notes = document.querySelector("#sheet-disposition-notes").value.trim();
+  const error = document.querySelector("#sheet-form-error");
+
+  if (status === "Resolved" && !reason) {
+    error.textContent = "Choose a reason before resolving this observation.";
+    error.hidden = false;
+    document.querySelector("#sheet-disposition-reason").focus();
+    return;
+  }
+  if (status === "Resolved" && ["Other", "Confirmed concern"].includes(reason) && !notes) {
+    error.textContent = `Add a note when recording “${reason}”.`;
+    error.hidden = false;
+    document.querySelector("#sheet-disposition-notes").focus();
+    return;
+  }
+  if (status === "Escalated" && !notes) {
+    error.textContent = "Add a note so the compliance lead knows what needs follow-up.";
+    error.hidden = false;
+    document.querySelector("#sheet-disposition-notes").focus();
+    return;
+  }
+
+  const queueBeforeSave = getVarianceQueueItems();
+  const currentIndex = queueBeforeSave.findIndex((entry) => entry.id === item.id);
+  const providerQueueBeforeSave = observations.filter((entry) => entry.npi === item.npi && entry.status !== "Resolved");
+  const providerIndex = providerQueueBeforeSave.findIndex((entry) => entry.id === item.id);
+  const nextProviderObservation = providerQueueBeforeSave.slice(Math.max(0, providerIndex + 1))[0];
+  const wasResolved = item.status === "Resolved";
+  item.status = status;
+  item.reason = reason;
+  item.notes = notes;
+  item.history = status === "Resolved"
+    ? `Resolved today · ${reason}`
+    : status === "Escalated"
+      ? "Escalated today · Follow-up requested"
+      : status === "New"
+        ? "New · Disposition updated just now"
+        : "In research · Updated just now";
+  if (status === "Resolved" && !wasResolved) state.completedToday += 1;
+
+  const next = nextProviderObservation?.id !== item.id
+    ? nextProviderObservation
+    : queueBeforeSave.slice(Math.max(0, currentIndex + 1)).find((entry) => entry.id !== item.id && entry.status !== "Resolved");
+  if (next) {
+    state.varianceProviderId = next.npi;
+    state.varianceObservationId = next.id;
+  } else {
+    closeVarianceSheet(false);
+  }
+  renderSummary();
+  renderRows();
+  showToast("Disposition saved", "Recorded for this observation only in the prototype.");
+}
+
+function skipVarianceObservation() {
+  const queueItems = getVarianceQueueItems();
+  const current = observations.find((item) => item.id === state.varianceObservationId);
+  const providerItems = current
+    ? observations.filter((item) => item.npi === current.npi && item.status !== "Resolved")
+    : [];
+  const providerIndex = providerItems.findIndex((item) => item.id === state.varianceObservationId);
+  const currentIndex = queueItems.findIndex((item) => item.id === state.varianceObservationId);
+  const next = providerItems.slice(providerIndex + 1)[0]
+    || queueItems.slice(Math.max(0, currentIndex + 1)).find((item) => item.id !== state.varianceObservationId);
+  if (!next) {
+    showToast("End of this queue", "There are no more observations to review in this selection.");
+    return;
+  }
+  state.varianceProviderId = next.npi;
+  state.varianceObservationId = next.id;
+  renderVarianceView();
+}
+
 function clearFilters() {
   state.search = "";
   state.priorityFilter = "all";
@@ -983,25 +1183,51 @@ document.addEventListener("click", (event) => {
   if (providerRow) {
     state.variancePreviousFocus = document.activeElement;
     state.varianceProviderId = providerRow.dataset.varianceProviderId;
-    const categoryObservation = observations.find((item) => item.npi === state.varianceProviderId && item.type === state.selectedVarianceType && item.status !== "Resolved");
-    if (categoryObservation) state.selectedId = categoryObservation.id;
+    state.varianceObservationId = providerRow.dataset.varianceObservationId;
     renderVarianceView();
     renderVarianceCategories();
     return;
   }
 
-  const relatedSignal = event.target.closest("[data-select-observation-id]");
+  const relatedSignal = event.target.closest("[data-select-variance-observation]");
   if (relatedSignal) {
-    state.selectedId = relatedSignal.dataset.selectObservationId;
+    const item = observations.find((observation) => observation.id === relatedSignal.dataset.selectVarianceObservation);
+    if (!item) return;
+    state.varianceObservationId = item.id;
+    state.varianceProviderId = item.npi;
+    renderVarianceView();
+    return;
+  }
+
+  const varianceGroup = event.target.closest("[data-variance-group]");
+  if (varianceGroup) {
+    state.selectedVarianceGroup = varianceGroup.dataset.varianceGroup;
+    state.selectedVarianceType = null;
+    state.varianceSearch = "";
+    document.querySelector("#variance-search").value = "";
+    state.varianceProviderId = null;
+    state.varianceObservationId = null;
+    renderVarianceView();
+    return;
+  }
+
+  const clearVarianceType = event.target.closest("[data-clear-variance-type]");
+  if (clearVarianceType) {
+    state.selectedVarianceType = null;
+    state.varianceProviderId = null;
+    state.varianceObservationId = null;
     renderVarianceView();
     return;
   }
 
   const varianceCategory = event.target.closest("[data-variance-category]");
   if (varianceCategory) {
+    const classification = varianceClassifications.find((item) => item.label === varianceCategory.dataset.varianceCategory);
+    if (!classification) return;
+    state.selectedVarianceGroup = classification.group;
     state.selectedVarianceType = varianceCategory.dataset.varianceCategory;
     state.varianceProviderId = null;
-    state.selectedId = null;
+    state.varianceObservationId = null;
     renderVarianceCategories();
     renderVarianceView();
     return;
@@ -1035,12 +1261,16 @@ document.addEventListener("click", (event) => {
   if (action === "refresh") showToast("Queue is up to date", "Showing the current sample observations.");
   if (action === "clear-filters") clearFilters();
   if (action === "clear-variance") {
+    state.selectedVarianceGroup = null;
     state.selectedVarianceType = null;
+    state.varianceSearch = "";
+    document.querySelector("#variance-search").value = "";
     closeVarianceSheet(false);
     renderVarianceCategories();
     renderVarianceView();
   }
   if (action === "close-variance-sheet") closeVarianceSheet();
+  if (action === "skip-variance") skipVarianceObservation();
   if (action === "previous-page" && state.page > 0) {
     state.page -= 1;
     state.selectedId = getVisibleItems()[state.page * 8]?.id || null;
@@ -1065,8 +1295,7 @@ document.addEventListener("keydown", (event) => {
     event.preventDefault();
     state.variancePreviousFocus = document.activeElement;
     state.varianceProviderId = providerRow.dataset.varianceProviderId;
-    const categoryObservation = observations.find((item) => item.npi === state.varianceProviderId && item.type === state.selectedVarianceType && item.status !== "Resolved");
-    if (categoryObservation) state.selectedId = categoryObservation.id;
+    state.varianceObservationId = providerRow.dataset.varianceObservationId;
     renderVarianceView();
     renderVarianceCategories();
   }
@@ -1082,7 +1311,7 @@ document.addEventListener("keydown", (event) => {
   }
   if (event.key === "Tab" && modal.hidden && !document.querySelector("#variance-side-sheet").hidden) {
     const sideSheet = document.querySelector("#variance-side-sheet");
-    const focusable = [...sideSheet.querySelectorAll("button:not(:disabled), a[href], select:not(:disabled), textarea:not(:disabled)")];
+    const focusable = [...sideSheet.querySelectorAll("button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled)")];
     const first = focusable[0];
     const last = focusable.at(-1);
     if (event.shiftKey && document.activeElement === first) {
@@ -1142,6 +1371,19 @@ assignedFilter.addEventListener("change", () => {
 
 dispositionStatus.addEventListener("change", updateFormRequirements);
 form.addEventListener("submit", saveDisposition);
+document.addEventListener("submit", (event) => {
+  if (event.target.id === "variance-disposition-form") saveVarianceDisposition(event);
+});
+document.addEventListener("change", (event) => {
+  if (event.target.id === "sheet-disposition-status") {
+    const requirement = document.querySelector("#sheet-notes-requirement");
+    if (requirement) requirement.textContent = event.target.value === "Escalated" ? "Required for escalation" : "Optional";
+  }
+});
+document.querySelector("#variance-search").addEventListener("input", (event) => {
+  state.varianceSearch = event.target.value.trim();
+  renderVarianceView();
+});
 modal.addEventListener("click", (event) => {
   if (event.target === modal) closeDialog();
 });
