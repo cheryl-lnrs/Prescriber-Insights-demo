@@ -840,13 +840,17 @@ function renderVarianceCategories() {
             const providerCount = new Set(categoryItems.map((item) => item.npi)).size;
             return `
               <button class="variance-classification ${state.selectedVarianceType === classification.label ? "is-selected" : ""}" type="button" data-variance-category="${classification.label}" aria-pressed="${state.selectedVarianceType === classification.label}">
-                <span>${classification.label}</span>
+                <span class="variance-classification-copy"><strong>${classification.label}</strong><small>${classification.description}</small></span>
                 <span class="variance-classification-count">${providerCount}</span>
               </button>
             `;
           }).join("")}
         </div>
-        <div class="variance-group-card-footer"><span>${groupItems.length} open ${groupItems.length === 1 ? "observation" : "observations"}</span></div>
+        <div class="variance-group-card-footer">
+          <span class="variance-priority-count">${groupItems.filter((item) => item.priority === "High").length} high priority</span>
+          <span class="variance-new-count">${groupItems.filter((item) => item.status === "New").length} new</span>
+          <span class="variance-observation-count">${groupItems.length} ${groupItems.length === 1 ? "observation" : "observations"}</span>
+        </div>
       </section>
     `;
   }).join("");
