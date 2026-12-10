@@ -718,7 +718,7 @@ function renderVarianceCategories() {
             `;
           }).join("")}
         </div>
-        <div class="variance-group-card-footer"><span>${groupItems.length} open ${groupItems.length === 1 ? "observation" : "observations"}</span><span>${groupProviders} unique prescribers</span></div>
+        <div class="variance-group-card-footer"><span>${groupItems.length} open ${groupItems.length === 1 ? "observation" : "observations"}</span></div>
       </section>
     `;
   }).join("");
@@ -952,7 +952,6 @@ function renderSummary() {
   document.querySelector("#summary-researching").textContent = String(countStatus("In research"));
   document.querySelector("#summary-escalated").textContent = String(countStatus("Escalated"));
   document.querySelector("#summary-completed").textContent = String(state.completedToday);
-  document.querySelector("#observation-count").textContent = `${observations.length} observations`;
 }
 
 function showToast(title, message) {
