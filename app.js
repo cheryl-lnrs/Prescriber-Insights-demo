@@ -2,46 +2,66 @@ const varianceClassifications = [
   {
     group: "Prescribing Patterns",
     label: "Unusual Drug Category Activity",
+    shortTitle: "Medication categories differ from pattern",
+    detail: "Recent medication categories differ from historical mix.",
     description: "The prescriber's recent medication categories differ significantly from their historical prescribing patterns."
   },
   {
     group: "Controlled Substance Activity",
     label: "Increased Controlled Substance Activity",
+    shortTitle: "Controlled substance activity increased",
+    detail: "Increase compared with the prescriber's previous activity.",
     description: "Controlled substance prescribing has increased compared with the prescriber's previous activity."
   },
   {
     group: "Geographic Activity",
     label: "Out-of-State Prescription Activity",
+    shortTitle: "Out-of-state fills detected",
+    detail: "Unusual share of prescriptions filled outside the primary practice state.",
     description: "An unusual proportion of prescriptions were filled outside the prescriber's primary practice state."
   },
   {
     group: "Geographic Activity",
     label: "Distant Pharmacy Activity",
+    shortTitle: "Distant pharmacy fills detected",
+    detail: "Pharmacies more than 200 miles from the primary practice location.",
     description: "Prescriptions are being filled more than 200 miles from the prescriber's primary practice location."
   },
   {
     group: "Pharmacy Utilization",
     label: "Change in Pharmacy Utilization",
+    shortTitle: "Pharmacy-chain distribution changed",
+    detail: "Distribution of prescriptions across pharmacy chains changed.",
     description: "The distribution of prescriptions across pharmacy chains has changed."
   },
   {
     group: "Provider Credentials & History",
     label: "Provider Status Concern",
+    shortTitle: "Provider status flagged",
+    detail: "Recorded provider status requires verification.",
+    variance: "Review",
     description: "The provider's recorded status may require additional verification."
   },
   {
     group: "Provider Credentials & History",
     label: "Prior Sanction Identified",
+    shortTitle: "Prior sanction in record",
+    detail: "Historical sanction identified in the provider's record.",
+    variance: "Record found",
     description: "A historical sanction was identified in the provider's record."
   },
   {
     group: "Practice & Claims Activity",
     label: "Unusual Diagnosis Patterns",
+    shortTitle: "Diagnosis patterns changed",
+    detail: "Recent diagnosis categories differ from historical activity.",
     description: "Recent diagnosis categories differ from the prescriber's historical activity."
   },
   {
     group: "Practice & Claims Activity",
     label: "Change in Procedure Mix",
+    shortTitle: "Procedure mix changed",
+    detail: "Medical procedure distribution changed from its established pattern.",
     description: "The distribution of medical procedures has changed from the prescriber's established pattern."
   }
 ];
@@ -427,7 +447,10 @@ observations.forEach((observation) => {
   }
   observation.type = classification.label;
   observation.group = classification.group;
+  observation.title = classification.shortTitle;
+  observation.detail = classification.detail;
   observation.classificationDescription = classification.description;
+  if (classification.variance) observation.variance = classification.variance;
 });
 
 const state = {
@@ -553,13 +576,11 @@ function chartMarkup(values) {
     const y = height - ((value - min) / (max - min)) * height;
     return `${x.toFixed(1)},${y.toFixed(1)}`;
   }).join(" ");
-  const baselineY = height - ((35 - min) / (max - min)) * height;
   const [lastX, lastY] = points.split(" ").at(-1).split(",");
 
   return `
-    <svg class="evidence-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="Illustrative trend showing recent prescription volume rising above the baseline">
+    <svg class="evidence-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="Illustrative trend in the sample variance signal">
       <path class="chart-grid" d="M0 18H${width}M0 54H${width}" />
-      <path class="chart-baseline" d="M0 ${baselineY.toFixed(1)}H${width}" />
       <polyline class="chart-observed" points="${points}" />
       <circle class="chart-dot" cx="${lastX}" cy="${lastY}" r="4" />
     </svg>
@@ -598,6 +619,9 @@ function renderDetail() {
       </section>
     `
     : "";
+  const signalTrend = item.group === "Provider Credentials & History"
+    ? ""
+    : `${chartMarkup(item.trend)}<div class="chart-labels"><span>14 days ago</span><span>Yesterday</span></div>`;
   const priorDisposition = item.reason
     ? `<div class="metric-row"><span>Last recorded reason</span><strong>${item.reason}</strong></div>`
     : "";
@@ -623,19 +647,17 @@ function renderDetail() {
     <section class="detail-section" aria-labelledby="what-happened">
       <h3 id="what-happened">What happened</h3>
       <div class="finding-callout">
-        <strong>${item.variance} variance detected</strong>
+        <strong>${item.variance} ${String(item.variance).includes("%") ? "change" : "signal"}</strong>
         <span>${item.detail}. Detected ${item.detected}.</span>
       </div>
-      ${chartMarkup(item.trend)}
-      <div class="chart-labels"><span>14 days ago</span><span>Yesterday</span></div>
-      <div class="metric-row"><span>Review threshold</span><strong>50% above baseline</strong></div>
+      ${signalTrend}
+      <div class="metric-row"><span>Priority</span><strong>${item.priority}</strong></div>
     </section>
     <section class="detail-section" aria-labelledby="why-flagged">
       <h3 id="why-flagged">Why it was flagged</h3>
       <p>${item.classificationDescription}</p>
       <div class="metric-row"><span>Classification</span><strong>${item.group}</strong></div>
       <div class="metric-row"><span>Time period</span><strong>December 8, 2026</strong></div>
-      <p class="comparison-note">${item.comparison}</p>
     </section>
     <section class="detail-section" aria-labelledby="prescriber-context">
       <h3 id="prescriber-context">Prescriber context</h3>
